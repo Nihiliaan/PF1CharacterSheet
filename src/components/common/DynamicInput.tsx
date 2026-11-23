@@ -44,6 +44,8 @@ export interface DynamicInputProps {
   editRequest?: number;
   /** 进入编辑态时的种子文本（Excel"打字覆盖"语义：直接替换原值；null = 保留原值） */
   editSeed?: string | null;
+  /** 进入编辑态时的点击坐标：编辑器挂载后经 posAtCoords 把光标放到点击位置（null = 光标落默认位置） */
+  editClickCoords?: { x: number; y: number } | null;
   /** 编辑取消令牌：值递增时强制退出编辑态（宿主驱动的确定性退出，不依赖 blur 时序） */
   editCancelRequest?: number;
 }
@@ -83,7 +85,7 @@ export const DynamicInput = React.memo(({
   value, originalValue, onChange, path, className = '', wrapperClassName = '',
   readOnly = false, columnKey, type = 'text', optionIndices, displayFormatter,
   placeholder = '', singleLine = false, transactionFilter, hideIndicator = false,
-  align, height, minHeight, row, interactive = true, editRequest = 0, editSeed = null, editCancelRequest = 0
+  align, height, minHeight, row, interactive = true, editRequest = 0, editSeed = null, editClickCoords = null, editCancelRequest = 0
 }: DynamicInputProps) => {
   const { t } = useTranslation();
   const characterContext = useCharacter();
@@ -462,7 +464,7 @@ export const DynamicInput = React.memo(({
           <MarkdownInlineEditor
             value={String(value ?? '')} onChange={handleChange} isFocused={isFocused} onFocus={() => setIsFocused(true)}
             placeholder={placeholder} singleLine={singleLine} height={height} minHeight={minHeight}
-            className="!bg-transparent !p-0 w-full" initialClickCoords={lastClickCoords.current} align={align}
+            className="!bg-transparent !p-0 w-full" initialClickCoords={editClickCoords ?? lastClickCoords.current} align={align}
           />
         ) : (
           isFocused ? (

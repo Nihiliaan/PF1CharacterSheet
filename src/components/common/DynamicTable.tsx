@@ -88,7 +88,8 @@ const DynamicTableRow = memo(({
         const isDesc = effUi !== 'name' && isDescriptionCol(c.key, { ui: effUi });
         const isNameType = effUi === 'name';
         const isEditingThisCell = editingCell && editingCell.row === i && editingCell.col === ci;
-        const isFillHandleCell = excelEnabled && excelView && i === excelView.rect?.row1 && ci === excelView.rect?.col1;
+        // 填充柄与活动格 outline 同一套焦点语义：失焦即隐藏（Excel 行为）
+        const isFillHandleCell = excelEnabled && excelView?.focused && i === excelView.rect?.row1 && ci === excelView.rect?.col1;
         return (
           <td
             key={c.key}
@@ -136,6 +137,7 @@ const DynamicTableRow = memo(({
                   interactive={false}
                   editRequest={isEditingThisCell ? editingCell.token : 0}
                   editSeed={isEditingThisCell ? editingCell.seed : null}
+                  editClickCoords={isEditingThisCell ? editingCell.clickCoords ?? null : null}
                   editCancelRequest={excelView?.cancelToken ?? 0}
                   className={`${(readOnly || readonlyColumns?.includes(c.key)) ? "font-medium bg-stone-100/50 text-stone-700" : "hover:bg-stone-100"} ${c.className || ''}`}
                 />
@@ -414,7 +416,7 @@ export default function DynamicTable(props: DynamicTableProps & { minWidth?: str
   const [isSelecting, setIsSelecting] = useState(false);
   // 焦点是否在容器内（含编辑态 input）：失焦时隐藏活动格 outline，选区高亮保留（Excel 行为）
   const [tableFocused, setTableFocused] = useState(false);
-  const [editing, setEditing] = useState<{ row: number; col: number; key: string; token: number; seed: string | null; snapshot: any } | null>(null);
+  const [editing, setEditing] = useState<{ row: number; col: number; key: string; token: number; seed: string | null; snapshot: any; clickCoords: { x: number; y: number } | null } | null>(null);
   const [editCancel, setEditCancel] = useState(0);
   const [isFillDrag, setIsFillDrag] = useState(false);
   const [fillPreviewRows, setFillPreviewRows] = useState<number[]>([]);
@@ -443,11 +445,11 @@ export default function DynamicTable(props: DynamicTableProps & { minWidth?: str
     setEditCancel(c => c + 1);
   }, [updateData]);
 
-  const requestEdit = useCallback((row: number, col: number, seed: string | null) => {
+  const requestEdit = useCallback((row: number, col: number, seed: string | null, clickCoords?: { x: number; y: number } | null) => {
     const colKey = columns[col]?.key;
     if (!colKey) return;
     editTokenRef.current += 1;
-    setEditing({ row, col, key: colKey, token: editTokenRef.current, seed, snapshot: data?.[colKey]?.[row] });
+    setEditing({ row, col, key: colKey, token: editTokenRef.current, seed, snapshot: data?.[colKey]?.[row], clickCoords: clickCoords ?? null });
   }, [columns, data]);
 
   const handleCellMouseDown = useCallback((row: number, col: number, e: React.MouseEvent) => {
@@ -458,8 +460,15 @@ export default function DynamicTable(props: DynamicTableProps & { minWidth?: str
     e.preventDefault();
     if (e.button === 0 && !e.shiftKey) {
       // 左键=直接编辑（保留单击编辑习惯），同时把活动格收敛到本格（剪贴板/删除锚点随行）
-      if (editing) exitEdit(false);
-      requestEdit(row, col, null);
+      if (editing) {
+        // 换格竞态根治：旧编辑器仍持有焦点，其销毁引发的 focusout(rel=null) 冒泡进容器 onBlur
+        // 会被误判为"焦点整块离开表格"，把本次刚建立的新编辑一并杀掉（表现为换格第一击只退出
+        // 旧格不进入新格）。先把焦点收拢到容器，伪影失焦被 contains 判定天然豁免
+        containerRef.current?.focus();
+        exitEdit(false);
+      }
+      // 点击坐标随编辑请求下发：编辑器挂载后经 posAtCoords 把光标放到点击位置（一步到位）
+      requestEdit(row, col, null, { x: e.clientX, y: e.clientY });
       setSelAnchor({ row, col });
       setSelFocus({ row, col });
       return;
@@ -684,7 +693,8 @@ export default function DynamicTable(props: DynamicTableProps & { minWidth?: str
 
   const getCellClass = useCallback((row: number, col: number): string => {
     let cls = '';
-    if (selection && row >= selection.row0 && row <= selection.row1 && col >= selection.col0 && col <= selection.col1) {
+    // 选区底色/活动格 outline/填充柄统一焦点语义：失焦全部隐藏（多表共存时防止失焦表残留高亮）
+    if (tableFocused && selection && row >= selection.row0 && row <= selection.row1 && col >= selection.col0 && col <= selection.col1) {
       cls += ' bg-primary/10';
     }
     if (tableFocused && activeCell && activeCell.row === row && activeCell.col === col) {
@@ -699,12 +709,13 @@ export default function DynamicTable(props: DynamicTableProps & { minWidth?: str
     return cls;
   }, [selection, activeCell, tableFocused, cutRect, fillPreviewRows]);
 
-  // 传给行的 excel 视图状态打包（单对象引用 = 行 memo 依赖最小化：仅选区/剪切/填充预览/编辑取消变化时重渲染）
+  // 传给行的 excel 视图状态打包（单对象引用 = 行 memo 依赖最小化：仅选区/剪切/填充预览/焦点/编辑取消变化时重渲染）
   const excelView = useMemo(() => (excelEnabled ? {
     rect: selection,
     cls: getCellClass,
+    focused: tableFocused,
     cancelToken: editCancel
-  } : null), [excelEnabled, selection, getCellClass, editCancel]);
+  } : null), [excelEnabled, selection, getCellClass, tableFocused, editCancel]);
 
   const isTableDirty = useMemo(() => {
     if (!originalData) return false;
