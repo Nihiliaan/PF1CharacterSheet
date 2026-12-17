@@ -718,7 +718,7 @@
       "close": "关闭",
       "helper_install": "安装/更新油猴助手脚本",
       "helper_banner_title": "未检测到同步助手响应",
-      "helper_banner_desc": "请确认浏览器已安装并启用《PF1 人物卡跨站同步助手》（v1.4.0+），且当前浏览器已登录纯美苹果园。",
+      "helper_banner_desc": "请确认浏览器已安装并启用《PF1 人物卡跨站同步助手》最新版本，且当前浏览器已登录纯美苹果园。",
       "helper_install_btn": "一键安装/更新脚本",
       "export_template_label": "导出模板",
       "export_template_follow_system": "跟随系统设置",

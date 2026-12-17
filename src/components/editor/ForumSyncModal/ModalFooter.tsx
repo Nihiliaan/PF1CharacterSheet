@@ -1,9 +1,14 @@
 /**
  * 弹窗底部操作栏：油猴助手脚本安装入口、关闭按钮与一键定点同步按钮
  */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { DownloadCloud, RefreshCw } from 'lucide-react';
 import { LocalBinding } from './shared';
+import {
+  SYNC_HELPER_SCRIPT_URL,
+  fetchLatestSyncHelperVersion,
+  getCachedLatestSyncHelperVersion
+} from '../../../utils/syncHelperClient';
 
 interface ModalFooterProps {
   t: any;
@@ -14,16 +19,31 @@ interface ModalFooterProps {
 }
 
 const ModalFooter: React.FC<ModalFooterProps> = ({ t, isSyncing, localBindings, onClose, onTriggerSync }) => {
+  const [latestVersion, setLatestVersion] = useState<string | null>(() => getCachedLatestSyncHelperVersion());
+
+  useEffect(() => {
+    let active = true;
+    fetchLatestSyncHelperVersion().then(ver => {
+      if (active && ver) setLatestVersion(ver);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <div className="flex items-center justify-between pt-2 border-t border-stone-200">
       <a
-        href="/scripts/pf1-cross-site-sync-helper.user.js"
+        href={SYNC_HELPER_SCRIPT_URL}
         target="_blank"
         rel="noopener noreferrer"
         className="text-xs text-stone-500 hover:text-amber-800 flex items-center gap-1 cursor-pointer"
       >
         <DownloadCloud size={12} />
-        <span>{t('editor.forum_sync.helper_install', '安装/更新油猴助手脚本')} (v1.4.0)</span>
+        <span>
+          {t('editor.forum_sync.helper_install', '安装/更新油猴助手脚本')}
+          {latestVersion ? ` (v${latestVersion})` : ''}
+        </span>
       </a>
 
       <div className="flex items-center gap-2">

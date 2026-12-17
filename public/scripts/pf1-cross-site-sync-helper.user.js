@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         PF1 Character Sheet - Cross-Site Sync Helper (PF1人物卡跨站同步助手)
 // @namespace    https://github.com/Nihiliaan/PF1CharacterSheet
-// @version      1.4.1
+// @version      1.4.2
 // @description  跨站抓取 Paizo 官网跑团记录单，并自动化将人物卡 BBCode 定点更新至纯美苹果园指定楼层（实时嗅探所属主题与编辑入口，基于 [anchor=ID-start] 与 [anchor=ID-end] 双锚点局部替换，不覆盖自写内容，仅存储全局唯一 msg 编号）。
 // @author       Nihiliaan
 // @match        http://localhost:3000/*
@@ -31,18 +31,18 @@
   // 挂载全局就绪标记
   try {
     hostWindow.__PF1_SYNC_HELPER__ = {
-      version: '1.4.1',
+      version: '1.4.2',
       ready: true,
       lastActive: Date.now()
     };
     hostWindow.dispatchEvent(new CustomEvent('PF1_SYNC_HELPER_READY', {
-      detail: { version: '1.4.1' }
+      detail: { version: '1.4.2' }
     }));
   } catch (e) {
     console.warn('[PF1 Sync Helper] 挂载宿主环境就绪标记失败:', e);
   }
 
-  console.log('[PF1 Sync Helper] 跨站同步助手已在 [' + currentHost + '] 激活 (版本 1.4.1: 修复自定义标题与副标题定点同步，双轨兼容数据传递)');
+  console.log('[PF1 Sync Helper] 跨站同步助手已在 [' + currentHost + '] 激活 (版本 1.4.2: Paizo 抓取改用 hostWindow 并增加即时 ACK 回执)');
 
   // 1. 若在 Paizo 或纯美苹果园，挂载轻量状态角标，方便用户确认运行状态
   if (currentHost.indexOf('paizo.com') !== -1 || currentHost.indexOf('goddessfantasy.net') !== -1) {
@@ -59,7 +59,18 @@
   // 基于角色列表总表 (charsTable) 精确定位角色行与专属跟随行，模拟 Ajax 展开，
   // 彻底忽略 Player 列直接提取全部记录，清洗为 ISO 专有日期、保留原站超链接并按时间正序排列
   // ==========================================
-  window.addEventListener('FETCH_PAIZO_SESSIONS', async function (event) {
+  hostWindow.addEventListener('FETCH_PAIZO_SESSIONS', async function (event) {
+    // 收到任务第一毫秒立即回复 ACK，避免人物卡因抓取耗时触发未安装脚本超时提示
+    try {
+      var ackEvent = new CustomEvent('PAIZO_SESSIONS_ACK', {
+        detail: { version: '1.4.2', receivedAt: Date.now() }
+      });
+      hostWindow.dispatchEvent(ackEvent);
+      if (typeof document !== 'undefined') document.dispatchEvent(ackEvent);
+    } catch (ackErr) {
+      console.warn('[PF1 Sync Helper] 发送 Paizo 同步 ACK 失败:', ackErr);
+    }
+
     var detail = event.detail || {};
     var playerNumber = String(detail.playerNumber || '').trim();
     var characterNumber = String(detail.characterNumber || '').trim();
@@ -75,13 +86,13 @@
     try {
       var sessions = await fetchCharacterChroniclesByXPath(playerNumber, characterNumber);
       console.log('[PF1 Sync Helper] 抓取完成，纯净收录 ' + sessions.length + ' 条记录 (时间正序排列):', sessions);
-      window.dispatchEvent(new CustomEvent('PAIZO_SESSIONS_LOADED', {
+      hostWindow.dispatchEvent(new CustomEvent('PAIZO_SESSIONS_LOADED', {
         detail: { playerNumber: playerNumber, characterNumber: characterNumber, sessions: sessions }
       }));
     } catch (err) {
       console.warn('[PF1 Sync Helper] 官网数据抓取异常:', err);
       var isNotLoggedIn = err.message === 'NOT_LOGGED_IN';
-      window.dispatchEvent(new CustomEvent('PAIZO_SESSIONS_ERROR', {
+      hostWindow.dispatchEvent(new CustomEvent('PAIZO_SESSIONS_ERROR', {
         detail: {
           code: isNotLoggedIn ? 'NOT_LOGGED_IN' : 'FETCH_ERROR',
           message: isNotLoggedIn ? '检测到 Paizo 登录会话已过期或尚未登录' : (err.message || '未知异常')
@@ -371,7 +382,7 @@
     // 【核心通信契约】收到工作指令第一毫秒，立即回复“已收到”，通知人物卡安心进入安静等待状态！
     try {
       var ackEvent = new CustomEvent('FORUM_SYNC_ACK', {
-        detail: { version: '1.4.1', receivedAt: Date.now() }
+        detail: { version: '1.4.2', receivedAt: Date.now() }
       });
       hostWindow.dispatchEvent(ackEvent);
       if (typeof document !== 'undefined') document.dispatchEvent(ackEvent);

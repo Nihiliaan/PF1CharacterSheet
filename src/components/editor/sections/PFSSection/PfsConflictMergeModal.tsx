@@ -46,24 +46,7 @@ const PfsConflictMergeModal: React.FC<PfsConflictMergeModalProps> = ({
         </p>
 
         <div className="flex flex-col gap-3 my-2">
-          {/* 策略 1：智能增量合并 */}
-          <label className={`p-3 rounded-lg border flex items-start gap-3 cursor-pointer transition-colors ${
-            mergeStrategy === 'incremental' ? 'border-amber-500 bg-amber-50/40 ring-1 ring-amber-500' : 'border-stone-200 hover:bg-stone-50'
-          }`}>
-            <input
-              type="radio"
-              name="mergeStrategy"
-              checked={mergeStrategy === 'incremental'}
-              onChange={() => onStrategyChange('incremental')}
-              className="mt-1 text-amber-600 focus:ring-amber-500"
-            />
-            <div className="flex flex-col text-xs">
-              <span className="font-bold text-stone-900">{t('editor.pfs.merge_strategy_incremental')}</span>
-              <span className="text-stone-500 mt-0.5">{t('editor.pfs.merge_strategy_incremental_desc')}</span>
-            </div>
-          </label>
-
-          {/* 策略 2：全量覆盖 */}
+          {/* 策略 1：全量覆盖 */}
           <label className={`p-3 rounded-lg border flex items-start gap-3 cursor-pointer transition-colors ${
             mergeStrategy === 'overwrite' ? 'border-red-500 bg-red-50/40 ring-1 ring-red-500' : 'border-stone-200 hover:bg-stone-50'
           }`}>
@@ -80,7 +63,7 @@ const PfsConflictMergeModal: React.FC<PfsConflictMergeModalProps> = ({
             </div>
           </label>
 
-          {/* 策略 3：纯末尾追加 */}
+          {/* 策略 2：全量追加 */}
           <label className={`p-3 rounded-lg border flex items-start gap-3 cursor-pointer transition-colors ${
             mergeStrategy === 'append' ? 'border-amber-500 bg-amber-50/40 ring-1 ring-amber-500' : 'border-stone-200 hover:bg-stone-50'
           }`}>

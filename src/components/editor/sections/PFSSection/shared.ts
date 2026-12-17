@@ -8,4 +8,4 @@ export type PfsConflictData = {
 };
 
 // 记录单合并策略
-export type PfsMergeStrategy = 'incremental' | 'overwrite' | 'append';
+export type PfsMergeStrategy = 'overwrite' | 'append';

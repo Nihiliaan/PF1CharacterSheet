@@ -13,6 +13,7 @@ import {
 import { auth } from '../../lib/firebase';
 import { getStoredSettings } from '../SettingsContext';
 import { triggerForumSync } from '../../utils/forumSyncHelper';
+import { getSyncHelperStatus, formatSyncHelperWarning } from '../../utils/syncHelperClient';
 import { saveTemplate, getTemplateById, templateToCharacterDoc } from '../../services/templateService';
 import { useAuth } from '../AuthContext';
 import { useUI } from '../UIContext';
@@ -172,9 +173,14 @@ export const useCharacterPersistence = ({
 
     // 若开启自动同步果园，尝试同步
     if (!isTemplate && settings.storage.autoSyncToForumOnSave) {
-      const synced = triggerForumSync(saveData as CharacterData, computed, t);
-      if (synced) {
-        toastMsg += "，已自动同步到纯美苹果园";
+      const helperStatus = getSyncHelperStatus();
+      if (helperStatus.status !== 'ok') {
+        toastMsg += `（${formatSyncHelperWarning(helperStatus, t)}）`;
+      } else {
+        const synced = triggerForumSync(saveData as CharacterData, computed, t);
+        if (synced) {
+          toastMsg += "，已自动同步到纯美苹果园";
+        }
       }
     }
 

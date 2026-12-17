@@ -40,6 +40,9 @@ export default function CharacterEditor({
   } = useCharacter();
   const { gmCompactMode } = useUI();
 
+  // 滚动容器引用：目录滑条按此容器定位与查找区块（多分栏各自独立，避免全局 id 冲突）
+  const scrollRef = useRef<HTMLDivElement>(null);
+
   // GM 模式切换改变内容形态与最小宽需求，通知 EditorPanes 重算整体缩放
   React.useEffect(() => {
     window.dispatchEvent(new Event('pf1:min-change'));
@@ -57,9 +60,6 @@ export default function CharacterEditor({
       </React.Suspense>
     );
   }
-
-  // 滚动容器引用：目录滑条按此容器定位与查找区块（多分栏各自独立，避免全局 id 冲突）
-  const scrollRef = useRef<HTMLDivElement>(null);
 
   return (
     // 注意：此子树内不得使用 container-type（@container）——它会把元素固有宽度归零，

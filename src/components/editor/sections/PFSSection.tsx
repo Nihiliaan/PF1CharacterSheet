@@ -16,6 +16,11 @@ import {
 import { PfsChroniclesSoA } from '../../../schema/types';
 import { hasPfsContent } from '../../../utils/pfsBbcodeHelper';
 import { PfsConflictData, PfsMergeStrategy } from './PFSSection/shared';
+import {
+  SyncHelperStatus,
+  checkSyncHelperStatus,
+  subscribeSyncHelperAck
+} from '../../../utils/syncHelperClient';
 import PfsEnablePanel from './PFSSection/PfsEnablePanel';
 import PfsBasicFields from './PFSSection/PfsBasicFields';
 import PfsTierBoons from './PFSSection/PfsTierBoons';
@@ -47,9 +52,9 @@ const PFSSection: React.FC = () => {
 
   // 同步状态与冲突合并状态
   const [isSyncing, setIsSyncing] = useState(false);
-  const [showHelperModal, setShowHelperModal] = useState(false);
+  const [helperModalStatus, setHelperModalStatus] = useState<SyncHelperStatus | null>(null);
   const [conflictData, setConflictData] = useState<PfsConflictData | null>(null);
-  const [mergeStrategy, setMergeStrategy] = useState<PfsMergeStrategy>('incremental');
+  const [mergeStrategy, setMergeStrategy] = useState<PfsMergeStrategy>('overwrite');
   const [isChroniclesUnlocked, setIsChroniclesUnlocked] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
 
@@ -177,11 +182,38 @@ const PFSSection: React.FC = () => {
 
   // 监听油猴脚本发来的事件
   useEffect(() => {
-    const handleSessionsLoaded = (e: any) => {
+    const clearSyncTimer = () => {
       if (syncTimerRef.current) {
         clearTimeout(syncTimerRef.current);
         syncTimerRef.current = null;
       }
+    };
+
+    const handleAck = () => {
+      clearSyncTimer();
+      setHelperModalStatus(null);
+    };
+
+    const isChronicleRowMatch = (localRow: any, incomingRow: any) => {
+      const normText = (v: any) => String(v ?? '').trim();
+      const normFaction = (v: any) =>
+        typeof v === 'number' ? v : (getFactionIdByName(v) || currentFactionId);
+      const normPrestige = (v: any) =>
+        typeof v === 'number' ? v : (parseInt(String(v ?? ''), 10) || 0);
+
+      return (
+        normText(localRow.date) === normText(incomingRow.date) &&
+        normText(localRow.scenario) === normText(incomingRow.scenario) &&
+        normText(localRow.gm) === normText(incomingRow.gm) &&
+        normText(localRow.event) === normText(incomingRow.event) &&
+        normFaction(localRow.faction) === normFaction(incomingRow.faction) &&
+        normPrestige(localRow.prestige) === normPrestige(incomingRow.prestige) &&
+        normText(localRow.notes) === normText(incomingRow.notes)
+      );
+    };
+
+    const handleSessionsLoaded = (e: any) => {
+      clearSyncTimer();
       setIsSyncing(false);
 
       const incoming = e.detail?.sessions;
@@ -205,27 +237,50 @@ const PFSSection: React.FC = () => {
       const localChronicles = pfs.chronicles || {
         date: [], scenario: [], gm: [], event: [], faction: [], prestige: [], notes: [], link: []
       };
-      const localCount = (localChronicles.scenario || []).length;
+      const localRows = (localChronicles.scenario || []).map((_, i) => ({
+        date: localChronicles.date?.[i] || '',
+        scenario: localChronicles.scenario?.[i] || '',
+        gm: localChronicles.gm?.[i] || '',
+        event: localChronicles.event?.[i] || '',
+        faction: localChronicles.faction?.[i] ?? currentFactionId,
+        prestige: localChronicles.prestige?.[i] ?? 0,
+        notes: localChronicles.notes?.[i] || '',
+        link: localChronicles.link?.[i] || ''
+      }));
 
-      if (localCount === 0) {
-        // 本地为空，直接灌入
+      // 前缀一致自动增量合并（localRows 为空时天然视为一致）
+      const isPrefixMatch =
+        formattedIncoming.length >= localRows.length &&
+        localRows.every((row, idx) => isChronicleRowMatch(row, formattedIncoming[idx]));
+
+      if (isPrefixMatch) {
+        const addedRows = formattedIncoming.slice(localRows.length);
+        if (addedRows.length === 0) {
+          setToast({
+            message: t('editor.pfs.sync_up_to_date', '当前记录单已是最新，无需更新'),
+            type: 'info'
+          });
+          return;
+        }
+
+        const mergedRows = [...localRows, ...addedRows];
         const newChronicles: PfsChroniclesSoA = {
-          date: formattedIncoming.map(item => item.date),
-          scenario: formattedIncoming.map(item => item.scenario),
-          gm: formattedIncoming.map(item => item.gm),
-          event: formattedIncoming.map(item => item.event),
-          faction: formattedIncoming.map(item => item.faction),
-          prestige: formattedIncoming.map(item => item.prestige),
-          notes: formattedIncoming.map(item => item.notes),
-          link: formattedIncoming.map(item => item.link)
+          date: mergedRows.map(item => item.date),
+          scenario: mergedRows.map(item => item.scenario),
+          gm: mergedRows.map(item => item.gm),
+          event: mergedRows.map(item => item.event),
+          faction: mergedRows.map(item => item.faction),
+          prestige: mergedRows.map(item => item.prestige),
+          notes: mergedRows.map(item => item.notes),
+          link: mergedRows.map(item => item.link)
         };
         update('pfs.chronicles', newChronicles);
         setToast({
-          message: t('editor.pfs.sync_success', { count: formattedIncoming.length }),
+          message: t('editor.pfs.sync_success', { count: addedRows.length }),
           type: 'success'
         });
       } else {
-        // 本地已有数据，弹窗进行冲突合并选择
+        // 前缀不一致，弹窗由用户选择覆盖或全量追加
         setConflictData({
           incoming: formattedIncoming,
           local: localChronicles
@@ -234,10 +289,7 @@ const PFSSection: React.FC = () => {
     };
 
     const handleSessionsError = (e: any) => {
-      if (syncTimerRef.current) {
-        clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
+      clearSyncTimer();
       setIsSyncing(false);
       const code = e.detail?.code;
       const message = e.detail?.message;
@@ -248,16 +300,19 @@ const PFSSection: React.FC = () => {
       }
     };
 
+    const unsubscribeAck = subscribeSyncHelperAck('PAIZO_SESSIONS_ACK', handleAck);
     window.addEventListener('PAIZO_SESSIONS_LOADED', handleSessionsLoaded);
     window.addEventListener('PAIZO_SESSIONS_ERROR', handleSessionsError);
     return () => {
+      unsubscribeAck();
       window.removeEventListener('PAIZO_SESSIONS_LOADED', handleSessionsLoaded);
       window.removeEventListener('PAIZO_SESSIONS_ERROR', handleSessionsError);
+      clearSyncTimer();
     };
   }, [pfs.chronicles, currentFactionId, t, update, setToast]);
 
   // 发起从官网同步
-  const handleStartSync = () => {
+  const handleStartSync = async () => {
     const pNo = String(pfs.playerNumber || '').trim();
     const cNo = String(pfs.characterNumber || '').trim();
 
@@ -270,17 +325,26 @@ const PFSSection: React.FC = () => {
     }
 
     setIsSyncing(true);
+    const helperStatus = await checkSyncHelperStatus();
+
+    if (helperStatus.status === 'outdated') {
+      setIsSyncing(false);
+      setHelperModalStatus(helperStatus);
+      return;
+    }
 
     // 派发事件通知油猴脚本 (基于纯数字编号天然标识符，绝不依赖角色名字以规避中英差异)
     window.dispatchEvent(new CustomEvent('FETCH_PAIZO_SESSIONS', {
       detail: { playerNumber: pNo, characterNumber: cNo }
     }));
 
-    // 设置 3.5 秒超时计时器，若无响应则引导安装油猴
+    // 若脚本已就绪且为最新版本，不再启动“未安装脚本”超时计时器，安静等待抓取完成
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    if (helperStatus.status === 'ok') return;
+
     syncTimerRef.current = setTimeout(() => {
       setIsSyncing(false);
-      setShowHelperModal(true);
+      setHelperModalStatus({ status: 'missing', latestVersion: helperStatus.latestVersion });
     }, 3500);
   };
 
@@ -303,8 +367,8 @@ const PFSSection: React.FC = () => {
         notes: incoming.map(s => s.notes),
         link: incoming.map(s => s.link)
       };
-    } else if (mergeStrategy === 'append') {
-      // 2. 纯末尾追加
+    } else {
+      // 2. 全量追加
       finalChronicles = {
         date: [...(local.date || []), ...incoming.map(s => s.date)],
         scenario: [...(local.scenario || []), ...incoming.map(s => s.scenario)],
@@ -314,59 +378,6 @@ const PFSSection: React.FC = () => {
         prestige: [...(local.prestige || []), ...incoming.map(s => s.prestige)],
         notes: [...(local.notes || []), ...incoming.map(s => s.notes)],
         link: [...(local.link || []), ...incoming.map(s => s.link)]
-      };
-    } else {
-      // 3. 智能增量合并（推荐）：以 scenario+date 对齐，保留本地所有已有手填数据与外链
-      const localLen = (local.scenario || []).length;
-      const localRows: any[] = [];
-      for (let i = 0; i < localLen; i++) {
-        localRows.push({
-          date: local.date?.[i] || '',
-          scenario: local.scenario?.[i] || '',
-          gm: local.gm?.[i] || '',
-          event: local.event?.[i] || '',
-          faction: local.faction?.[i] ?? currentFactionId,
-          prestige: local.prestige?.[i] ?? 0,
-          notes: local.notes?.[i] || '',
-          link: local.link?.[i] || ''
-        });
-      }
-
-      const makeKey = (scenario: string, date: string) =>
-        `${(scenario || '').trim().toLowerCase()}|${(date || '').trim().toLowerCase()}`;
-
-      const existingKeys = new Set(localRows.map(r => makeKey(r.scenario, r.date)));
-
-      // 增量添加新场次，对已有场次补齐空缺字段
-      const mergedRows = [...localRows];
-      incoming.forEach(inc => {
-        const key = makeKey(inc.scenario, inc.date);
-        if (existingKeys.has(key)) {
-          // 本地已有：仅补全空缺字段，不覆盖已有内容
-          const idx = mergedRows.findIndex(r => makeKey(r.scenario, r.date) === key);
-          if (idx !== -1) {
-            if (!mergedRows[idx].gm && inc.gm) mergedRows[idx].gm = inc.gm;
-            if (!mergedRows[idx].event && inc.event) mergedRows[idx].event = inc.event;
-            if ((!mergedRows[idx].prestige || mergedRows[idx].prestige === 0) && inc.prestige) {
-              mergedRows[idx].prestige = inc.prestige;
-            }
-          }
-        } else {
-          // 全新场次追加
-          mergedRows.push(inc);
-          existingKeys.add(key);
-        }
-      });
-
-      finalChronicles = {
-        date: mergedRows.map(r => r.date),
-        scenario: mergedRows.map(r => r.scenario),
-        gm: mergedRows.map(r => r.gm),
-        event: mergedRows.map(r => r.event),
-        faction: mergedRows.map(r => r.faction),
-        prestige: mergedRows.map(r => r.prestige),
-        notes: mergedRows.map(r => r.notes),
-        link: mergedRows.map(r => r.link)
       };
     }
 
@@ -521,8 +532,8 @@ const PFSSection: React.FC = () => {
         />
       )}
 
-      {showHelperModal && (
-        <PfsHelperModal onClose={() => setShowHelperModal(false)} />
+      {helperModalStatus && (
+        <PfsHelperModal helperStatus={helperModalStatus} onClose={() => setHelperModalStatus(null)} />
       )}
     </Section>
   );

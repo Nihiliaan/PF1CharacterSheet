@@ -718,7 +718,7 @@
       "close": "Close",
       "helper_install": "Install / Update Helper Script",
       "helper_banner_title": "Sync helper not detected",
-      "helper_banner_desc": "Make sure the browser extension script 'PF1 Cross-Site Sync Helper' (v1.4.0+) is installed and enabled, and that you are logged in to the Goddessfantasy forum in this browser.",
+      "helper_banner_desc": "Make sure the latest version of 'PF1 Cross-Site Sync Helper' is installed and enabled, and that you are logged in to the Goddessfantasy forum in this browser.",
       "helper_install_btn": "Install / Update Script",
       "export_template_label": "Export Template",
       "export_template_follow_system": "Follow System Settings",

@@ -17,6 +17,11 @@ import { useVault } from '../../contexts/VaultContext';
 import { ForumBinding, ForumBindingItem } from '../../schema/types';
 import { getCharacterBBCode } from '../../utils/bbcodeExporter';
 import { triggerForumSync } from '../../utils/forumSyncHelper';
+import {
+  SyncHelperStatus,
+  checkSyncHelperStatus,
+  subscribeSyncHelperAck
+} from '../../utils/syncHelperClient';
 import { Combobox } from '../ui/combobox';
 import {
   PostStatus, TemplatePreset, EditingTarget, LocalBinding,
@@ -81,7 +86,7 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
   const blurTimerRef = useRef<any>(null);
 
   const [isSyncing, setIsSyncing] = useState(false);
-  const [showHelperTip, setShowHelperTip] = useState(false);
+  const [helperTipStatus, setHelperTipStatus] = useState<SyncHelperStatus | null>(null);
 
   const [customTitlePresets, setCustomTitlePresets] = useState<TemplatePreset[]>(() => loadPresets(STORAGE_KEY_TITLE_PRESETS));
   const [customSubtitlePresets, setCustomSubtitlePresets] = useState<TemplatePreset[]>(() => loadPresets(STORAGE_KEY_SUBTITLE_PRESETS));
@@ -315,7 +320,7 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
   };
 
   // 触发一键同步
-  const handleTriggerSync = () => {
+  const handleTriggerSync = async () => {
     cancelPendingBlurCommit();
     // 强制先失焦提交所有本地变更
     commitToGlobal(localBindingsRef.current);
@@ -327,7 +332,14 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
     }
 
     setIsSyncing(true);
-    setShowHelperTip(false);
+    setHelperTipStatus(null);
+
+    const helperStatus = await checkSyncHelperStatus();
+    if (helperStatus.status === 'outdated') {
+      setIsSyncing(false);
+      setHelperTipStatus(helperStatus);
+      return;
+    }
 
     const newStatuses: Record<number, PostStatus> = {};
     validItems.forEach(item => {
@@ -342,13 +354,12 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
       descriptions
     });
 
-    const isHelperReady = typeof window !== 'undefined' && !!(window as any).__PF1_SYNC_HELPER__?.ready;
-    if (isHelperReady) return;
+    if (helperStatus.status === 'ok') return;
 
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     syncTimerRef.current = setTimeout(() => {
       setIsSyncing(false);
-      setShowHelperTip(true);
+      setHelperTipStatus({ status: 'missing', latestVersion: helperStatus.latestVersion });
       const resetStatuses: Record<number, PostStatus> = {};
       validItems.forEach(item => {
         resetStatuses[item.msgId] = { status: 'idle' };
@@ -370,7 +381,7 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
 
     const handleAck = () => {
       clearSyncTimer();
-      setShowHelperTip(false);
+      setHelperTipStatus(null);
     };
 
     const handleTitleFetched = (e: any) => {
@@ -385,7 +396,7 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
 
     const handleProgress = (e: any) => {
       clearSyncTimer();
-      setShowHelperTip(false);
+      setHelperTipStatus(null);
 
       const { msgId, status, errorMessage, lastSyncedAt, title, description } = e.detail || {};
       const numId = parseInt(msgId, 10);
@@ -417,19 +428,13 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
       setToastRef.current({ message: tRef.current('editor.forum_sync.all_done', '论坛帖子同步完成！'), type: 'success' });
     };
 
-    window.addEventListener('FORUM_SYNC_ACK', handleAck);
-    document.addEventListener('FORUM_SYNC_ACK', handleAck);
-    window.addEventListener('PF1_SYNC_HELPER_READY', handleAck);
-    document.addEventListener('PF1_SYNC_HELPER_READY', handleAck);
+    const unsubscribeAck = subscribeSyncHelperAck('FORUM_SYNC_ACK', handleAck);
     window.addEventListener('POST_TITLE_FETCHED', handleTitleFetched);
     window.addEventListener('FORUM_POST_SYNC_PROGRESS', handleProgress);
     window.addEventListener('FORUM_POSTS_SYNC_DONE', handleDone);
 
     return () => {
-      window.removeEventListener('FORUM_SYNC_ACK', handleAck);
-      document.removeEventListener('FORUM_SYNC_ACK', handleAck);
-      window.removeEventListener('PF1_SYNC_HELPER_READY', handleAck);
-      document.removeEventListener('PF1_SYNC_HELPER_READY', handleAck);
+      unsubscribeAck();
       window.removeEventListener('POST_TITLE_FETCHED', handleTitleFetched);
       window.removeEventListener('FORUM_POST_SYNC_PROGRESS', handleProgress);
       window.removeEventListener('FORUM_POSTS_SYNC_DONE', handleDone);
@@ -482,9 +487,9 @@ export const ForumSyncModal: React.FC<ForumSyncModalProps> = ({ isOpen, onClose 
         {/* 头部标题 */}
         <ModalHeader t={t} onClose={onClose} />
 
-        {/* 未检测到油猴助手提示条 */}
-        {showHelperTip && (
-          <HelperTipBanner t={t} />
+        {/* 未检测到或版本过旧的油猴助手提示条 */}
+        {helperTipStatus && (
+          <HelperTipBanner t={t} helperStatus={helperTipStatus} />
         )}
 
         {/* 导出模板选择：绑定 id 随人物卡保存；模板被删时导出自动逐级回退（系统设置 → 内置默认） */}
