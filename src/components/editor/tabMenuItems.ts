@@ -31,15 +31,16 @@ export function buildTabMenuItems(args: {
   tab: EditorTab;
   ctx: CharacterContextType;
   ui: TabMenuUi;
-  /** 活动标签的实时脏标记（非活动标签取 tab.dirty） */
-  liveDirty: boolean;
 }): TabMenuItem[] {
-  const { tab, ctx, ui, liveDirty } = args;
+  const { tab, ctx, ui } = args;
   const items: TabMenuItem[] = [];
   const isDoc = tab.kind === 'character' || tab.kind === 'template';
   // 需要文档处于 live 状态的操作：先激活被右键的标签再执行（对齐 VS Code"菜单作用于目标编辑器"）
   const activateFirst = async (fn: () => unknown) => {
-    if (tab.key !== ctx.activeTabKey) await ctx.switchTab(tab.key);
+    if (tab.key !== ctx.activeTabKey) {
+      await ctx.switchTab(tab.key);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
     await fn();
   };
 
@@ -47,17 +48,15 @@ export function buildTabMenuItems(args: {
     const readOnly = tab.key === ctx.activeTabKey
       ? ctx.isReadOnly
       : (ctx.getTabSnapshot(tab.key)?.isReadOnly ?? false);
-    const dirty = tab.key === ctx.activeTabKey ? liveDirty : tab.dirty;
+    const liveDirtyForTab = tab.kind === 'character' ? ctx.isDirty : tab.kind === 'template' ? ctx.isTemplateDirty : false;
+    const dirty = tab.key === ctx.activeTabKey ? liveDirtyForTab : tab.dirty;
     if (tab.kind === 'character') {
       items.push({ label: '保存', shortcut: 'Ctrl+S', disabled: readOnly || !dirty, onClick: () => void activateFirst(() => ctx.handleSave()) });
       items.push({ label: '另存为', disabled: readOnly, onClick: () => void activateFirst(() => ctx.handleSaveAs()) });
     } else {
       items.push({
         label: '保存', shortcut: 'Ctrl+S', disabled: readOnly || !dirty,
-        onClick: () => void activateFirst(async () => {
-          if (ctx.currentTemplateId) await ctx.updateExistingTemplate(ctx.currentTemplateId, ctx.bbcodeTemplate);
-          else await ctx.saveAsTemplate(ui.t('editor.bbcode.default_name'), ctx.bbcodeTemplate);
-        }),
+        onClick: () => void activateFirst(() => ctx.handleSave()),
       });
       items.push({
         label: '另存为', disabled: readOnly,

@@ -6,7 +6,7 @@ import {
   getCharacterBBCode,
 } from '../bbcodeExporter';
 import { setTemplateCacheProvider } from '../templateResolver';
-import { DEFAULT_DATA } from '../../constants';
+import { DEFAULT_DATA, DEFAULT_BBCODE_TEMPLATE } from '../../constants';
 import i18n from '../../i18n/config';
 import type { CharacterData } from '../../schema/types';
 
@@ -89,6 +89,37 @@ describe('generateBBCode - 计算属性注入', () => {
 
   it('负重阈值（力量 10：轻 33 / 中 66 / 重 100）', () => {
     expect(generateBBCode(data, '{{equipment.encumbrance.light}}/{{equipment.encumbrance.medium}}/{{equipment.encumbrance.heavy}}', t)).toBe('33/66/100');
+  });
+
+  it('负重状态文本（status 与直接引用 {{equipment.encumbrance}} 均输出对应等级）', () => {
+    const makeWithWeight = (coinWeight: number) => asData({
+      attributes: { final: [14, 10, 10, 10, 10, 10] }, // 58/116/175
+      equipment: { container: [], currency: { coinWeight }, encumbranceMultiplier: 1, encumbranceStrBonus: 0 },
+    });
+    const cases: Array<[number, string]> = [
+      [58, '轻载'],
+      [111.5, '中载'],
+      [175, '重载'],
+      [176, '超载'],
+    ];
+    for (const [w, expected] of cases) {
+      expect(generateBBCode(makeWithWeight(w), '{{equipment.encumbrance.status}}|{{equipment.encumbrance}}', t)).toBe(`${expected}|${expected}`);
+    }
+  });
+
+  it('默认模板输出格式：总负重 中载 111.5lbs 58/116/175', () => {
+    const charData = asData({
+      ...DEFAULT_DATA,
+      attributes: { ...(DEFAULT_DATA as any).attributes, final: [14, 10, 10, 10, 10, 10] },
+      equipment: {
+        ...DEFAULT_DATA.equipment,
+        container: [{ id: 'bag-1', name: '身上', ignoreWeight: false, ignoreCost: false, item: ['装备'], quantity: [1], cost: [0], weight: [111.5], notes: [''] }],
+        currency: { pp: 0, gp: 0, sp: 0, cp: 0, coinWeight: 0 },
+        encumbranceMultiplier: 1,
+        encumbranceStrBonus: 0,
+      },
+    });
+    expect(generateBBCode(charData, DEFAULT_BBCODE_TEMPLATE, t)).toContain('总负重 中载 111.5lbs 58/116/175');
   });
 });
 

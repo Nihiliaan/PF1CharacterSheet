@@ -367,11 +367,39 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, []);
 
-  /** 保存导致活动文档 id 变化（另存为 / 首次保存）：就地更新活动选项卡的 docId，key 不变 */
-  const handleSaveDocument = useCallback((docId: string, kind: 'character' | 'template') => {
+  /** 保存导致活动文档 id 变化（另存为 / 首次保存）：就地更新活动选项卡的 docId 并清零脏标记（含同文档兄弟标签与快照基线） */
+  const handleSaveDocument = useCallback((
+    docId: string,
+    kind: 'character' | 'template',
+    savedPayload?: { data?: CharacterData; content?: string }
+  ) => {
     const ak = activeTabKeyRef.current;
     if (!ak) return;
-    setTabs(prev => prev.map(t => (t.key === ak && t.kind === kind) ? { ...t, docId } : t));
+    setTabs(prev => prev.map(t => {
+      if (t.kind !== kind) return t;
+      if (t.key === ak) return { ...t, docId, dirty: false };
+      if (t.docId === docId) return { ...t, dirty: false };
+      return t;
+    }));
+    tabsRef.current.forEach(t => {
+      if (t.key !== ak && t.docId === docId && t.kind === kind) {
+        const snap = snapshotsRef.current.get(t.key);
+        if (!snap) return;
+        if (kind === 'template' && savedPayload?.content !== undefined) {
+          snapshotsRef.current.set(t.key, {
+            ...snap,
+            bbcodeTemplate: savedPayload.content,
+            lastSavedTemplate: savedPayload.content,
+          });
+        } else if (kind === 'character' && savedPayload?.data !== undefined) {
+          snapshotsRef.current.set(t.key, {
+            ...snap,
+            data: JSON.parse(JSON.stringify(savedPayload.data)),
+            lastSavedData: JSON.parse(JSON.stringify(savedPayload.data)),
+          });
+        }
+      }
+    });
   }, []);
 
 
@@ -442,9 +470,17 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => clearTimeout(timer);
   }, [data, lastSavedData]);
 
+  // 活动标签类型：保存分流（人物卡/模板）、脏状态隔离与无文档标签（chooser/preview）判断的依据
+  const activeTabKind = tabs.find(t => t.key === activeTabKey)?.kind ?? null;
+  const getTabLiveDirty = useCallback(
+    (kind?: EditorTab['kind'] | null) =>
+      kind === 'character' ? isDirty : kind === 'template' ? isTemplateDirty : false,
+    [isDirty, isTemplateDirty]
+  );
+
   // 有修改自动防抖写入本地草稿（记录 baseUpdatedAt 以便冲突比对）
   useEffect(() => {
-    if (isDirty) {
+    if (isDirty && activeTabKind === 'character') {
       const timer = setTimeout(() => {
         try {
           const draftKey = `pf1_char_draft_${currentCharacterId || 'new_character'}`;
@@ -461,7 +497,7 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }, 500);
       return () => clearTimeout(timer);
     }
-  }, [data, isDirty, currentCharacterId]);
+  }, [data, isDirty, currentCharacterId, activeTabKind]);
 
   // 监听浏览器刷新与关闭：不打扰用户，同步落盘活动文档的最新草稿（重开自动恢复）
   useEffect(() => {
@@ -486,24 +522,24 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setConfirmModal({
       title: "确定要放弃当前所有未保存修改并重新载入吗？本地缓存的修改将丢失。",
       onConfirm: () => {
+        const ak = activeTabKeyRef.current;
         if (currentTemplateId) {
           // 模板：清草稿 + 重置为上次保存（服务器/新建时默认）内容
           localStorage.removeItem(`pf1_tpl_draft_${currentTemplateId}`);
           setBbcodeTemplate(lastSavedTemplate);
+          if (ak) setTabs(prev => prev.map(t => t.key === ak ? { ...t, dirty: false } : t));
           setToast({ message: "已放弃修改，重置为上次保存的状态", type: 'info' });
         } else {
           const draftKey = `pf1_char_draft_${currentCharacterId || 'new_character'}`;
           localStorage.removeItem(draftKey);
           setData(JSON.parse(JSON.stringify(lastSavedData)));
           setIsDirty(false);
+          if (ak) setTabs(prev => prev.map(t => t.key === ak ? { ...t, dirty: false } : t));
           setToast({ message: "已放弃修改，重置为上次保存的状态", type: 'info' });
         }
       }
     });
   }, [setConfirmModal, currentCharacterId, currentTemplateId, lastSavedData, lastSavedTemplate, setBbcodeTemplate, setIsDirty, setToast]);
-
-  // 活动标签类型：保存分流（人物卡/模板）与无文档标签（chooser/preview）判断的依据
-  const activeTabKind = tabs.find(t => t.key === activeTabKey)?.kind ?? null;
 
   const {
     isSaving,
@@ -528,10 +564,11 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     onBootWithoutId: () => openChooserTabRef.current()
   });
 
-  // 保存函数的实时引用：非活动标签的"保存并关闭"要先换入目标标签再保存，
-  // 此时必须取到最新渲染的闭包（切换后的文档内容/类型），不能沿用弹窗创建时的旧闭包
+  // 保存函数的实时引用：非活动标签的"保存并关闭"或右键菜单需要先换入目标标签再保存，
+  // 此时必须取到最新渲染的闭包（切换后的文档内容/类型），不能沿用旧闭包
   const handleSaveRef = useRef<() => Promise<string | undefined>>(async () => undefined);
   handleSaveRef.current = handleSave;
+  const stableHandleSave = useCallback(() => handleSaveRef.current(), []);
 
   const {
     driveModal, setDriveModal, isSyncingDrive,
@@ -553,13 +590,13 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     });
     // 快照同时落盘：意外关闭浏览器后重开应用，切换到该标签页时可自动恢复未保存内容
     const tab = activeTab;
-    const liveDirty = isDirty || isTemplateDirty;
+    const liveDirty = getTabLiveDirty(activeTab?.kind);
     if (tab?.docId && liveDirty) {
       writeDraftForDoc(tab.docId, tab.kind === 'character'
         ? { kind: 'character', data, activeDoc: activeDocRef.current }
         : { kind: 'template', content: bbcodeTemplate });
     }
-  }, [data, lastSavedData, bbcodeTemplate, lastSavedTemplate, isReadOnly, isDirty, isTemplateDirty, activeDocRef, writeDraftForDoc]);
+  }, [data, lastSavedData, bbcodeTemplate, lastSavedTemplate, isReadOnly, getTabLiveDirty, activeDocRef, writeDraftForDoc]);
 
   /** 把快照整份换入 live 状态，并同步文档标识 / 视图 / URL */
   const applySnapshot = useCallback((snap: {
@@ -606,7 +643,7 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // 记录失去焦点的文档标签（预览窗格聚焦时的来源同步依据）
     if (prevTab?.kind === 'character' || prevTab?.kind === 'template') setLastDocFocusKey(prevTab.key);
     if (!prevIsChooser) stashActiveSnapshot();
-    const liveDirty = isDirty || isTemplateDirty;
+    const liveDirty = getTabLiveDirty(prevTab?.kind);
     const prevKey = activeTabKeyRef.current;
     if (!prevIsChooser) {
       setTabs(prev => prev.map(t => t.key === prevKey ? { ...t, dirty: liveDirty } : t));
@@ -640,7 +677,7 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         if (prevPane) setFocusedPaneId(prevPane.id);
       }
     }
-  }, [stashActiveSnapshot, isDirty, isTemplateDirty, selectCharacter, applySnapshot]);
+  }, [stashActiveSnapshot, getTabLiveDirty, selectCharacter, applySnapshot]);
 
   /** 激活某个标签到 live 状态（有快照换入、无快照走加载、chooser/preview 仅切视图） */
   const restoreTabLive = useCallback((tab: EditorTab) => {
@@ -860,21 +897,23 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     stashActiveSnapshot();
     const ak = activeTabKeyRef.current;
     if (ak) {
-      const liveDirty = isDirty || isTemplateDirty;
+      const activeTab = tabsRef.current.find(t => t.key === ak);
+      const liveDirty = getTabLiveDirty(activeTab?.kind);
       setTabs(prev => prev.map(t => t.key === ak ? { ...t, dirty: liveDirty } : t));
     }
     return selectCharacter(idOrChar, shouldSwitchView);
-  }, [selectCharacter, stashActiveSnapshot, isDirty, isTemplateDirty, switchTab]);
+  }, [selectCharacter, stashActiveSnapshot, getTabLiveDirty, switchTab]);
 
   /** 暂存当前活动标签的 live 状态并更新其脏标记（打开其他标签前的公共步骤） */
   const stashAndMarkDirty = useCallback(() => {
     stashActiveSnapshot();
     const ak = activeTabKeyRef.current;
     if (ak) {
-      const liveDirty = isDirty || isTemplateDirty;
+      const activeTab = tabsRef.current.find(t => t.key === ak);
+      const liveDirty = getTabLiveDirty(activeTab?.kind);
       setTabs(prev => prev.map(t => t.key === ak ? { ...t, dirty: liveDirty } : t));
     }
-  }, [stashActiveSnapshot, isDirty, isTemplateDirty]);
+  }, [stashActiveSnapshot, getTabLiveDirty]);
 
   /** 新建一个"未命名"伪标签（docId=null）：人物卡为空白卡，模板用默认模板内容 */
   const createUntitledTab = useCallback((kind: 'character' | 'template') => {
@@ -1220,10 +1259,11 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // 模板存入独立的 templates 集合（不再作为特殊人物卡写入 characters）
       const newId = await saveTemplate({ content, name }, null, templateFolderId);
       if (newId) {
+        localStorage.removeItem(`pf1_tpl_draft_${newId}`);
         setLastSavedTemplate(content);
         setCurrentTemplateId(newId);
-        // 活动选项卡就地绑定新模板 id（key 不变）
-        handleSaveDocument(newId, 'template');
+        // 活动选项卡就地绑定新模板 id（key 不变）并清零脏标记
+        handleSaveDocument(newId, 'template', { content });
         setToast({ message: "模板已保存", type: 'success' });
         // 档案库列表由 onSnapshot 实时订阅自动推送，无需手动刷新
       }
@@ -1236,8 +1276,9 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!user) return;
     try {
       await saveTemplate({ content }, id, undefined);
+      localStorage.removeItem(`pf1_tpl_draft_${id}`);
       setLastSavedTemplate(content);
-      handleSaveDocument(id, 'template');
+      handleSaveDocument(id, 'template', { content });
       setToast({ message: "模板已更新", type: 'success' });
       // 档案库列表由 onSnapshot 实时订阅自动推送，无需手动刷新
     } catch (e) {
@@ -1256,7 +1297,7 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     addMagicBlock, removeMagicBlock,
     addAdditionalBlock, removeAdditionalBlock,
     reorderRows, moveItemBetweenBags, handleTableItemDragStart, handleTableItemDragOver, handleTableItemDrop,
-    handleSave, handleSaveAs, handleNew, handleShare, handleExport, handleExportBBCode, handleRevertChanges,
+    handleSave: stableHandleSave, handleSaveAs, handleNew, handleShare, handleExport, handleExportBBCode, handleRevertChanges,
     selectCharacter: openDocumentAsTab,
     loadSharedCharacter: (id: string) => openDocumentAsTab(id, true),
     tabs, activeTabKey, activeTabTitle, switchTab, closeTab, closeTabsByDocIds, closeTabKeys, openCharacterTab, openTemplateTab, openChooserTab, convertChooserTab, openDocFromChooser, openDocToSide, openPreviewTab,
@@ -1283,7 +1324,7 @@ export const CharacterProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     update, addBag, removeBag,
     addMagicBlock, removeMagicBlock,
     addAdditionalBlock, removeAdditionalBlock,
-    handleSave, handleSaveAs, handleNew, handleShare, handleExport, handleExportBBCode, handleRevertChanges, selectCharacter, loadSharedCharacter,
+    stableHandleSave, handleSaveAs, handleNew, handleShare, handleExport, handleExportBBCode, handleRevertChanges, selectCharacter, loadSharedCharacter,
     reorderRows, moveItemBetweenBags,
     handleDragStart, handleDragOver, handleDrop,
     bbcodeTemplate, setBbcodeTemplate, saveAsTemplate, updateExistingTemplate,

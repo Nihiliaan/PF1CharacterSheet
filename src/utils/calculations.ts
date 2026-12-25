@@ -85,6 +85,18 @@ export interface EncumbranceThresholds {
   heavy: number;
 }
 
+export type EncumbranceLevel = 'light' | 'medium' | 'heavy' | 'overload';
+
+export const getEncumbranceLevel = (
+  weight: number,
+  thresholds: EncumbranceThresholds
+): EncumbranceLevel => {
+  if (weight > thresholds.heavy) return 'overload';
+  if (weight > thresholds.medium) return 'heavy';
+  if (weight > thresholds.light) return 'medium';
+  return 'light';
+};
+
 export const getComputedEncumbrance = (data: CharacterData): EncumbranceThresholds => {
   const rawStr = data.attributes?.final?.[0];
   const parsedStr = parseInt(String(rawStr ?? ''), 10);

@@ -955,6 +955,10 @@
       "equipment_totalCost": "Total Assets (gp)",
       "equipment_totalWeight": "Total Weight (lbs)",
       "equipment_encumbrance": "Encumbrance Status",
+      "equipment_encumbrance_status": "Current Load Level (Light/Medium/Heavy/Overload)",
+      "equipment_encumbrance_light": "Light Load Limit (lbs)",
+      "equipment_encumbrance_medium": "Medium Load Limit (lbs)",
+      "equipment_encumbrance_heavy": "Heavy Load Limit (lbs)",
       "additionalData": "Additional Data Array"
     }
   }

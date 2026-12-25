@@ -8,7 +8,9 @@
 语言 {{languages}}{{#if ../pfs}}
 XP {{../pfs.xp}} Fame {{../pfs.fame}} Prestige {{../pfs.prestige}}  Gold {{../pfs.gold}}gp{{/if}}
 [/td]
-[td][img width=200 height=200]{{avatars.url.[0]}}[/img][/td]
+{{#each avatars}}
+[td][img width=200 height=200]{{url}}[/img][/td]
+{{/each}}
 [/tr]
 [/table]{{/with}}
 [hr][b]属性[/b][hr][table]
@@ -30,9 +32,9 @@ XP {{../pfs.xp}} Fame {{../pfs.fame}} Prestige {{../pfs.prestige}}  Gold {{../pf
 [/table]{{#if specialAttacks}}
 特殊攻击
 {{specialAttacks}}{{/if}}{{/with}}[hr][b]防御[/b]
-[hr]{{#with defenses}}{{#with armorClass}}AC {{ac}}（{{source}}），措手不及 {{flatFooted}}，接触 {{touch}}{{/with}}
+[hr]{{#with defenses}}{{#with armorClass}}AC {{ac}}（{{source}}），措手不及 {{flatFooted}}，接触 {{touch}}{{#if notes}}（{{notes}}）{{/if}}{{/with}}
 hp {{hp}} ({{hd}})
-{{#with saves}}强韧 {{fort}}，反射 {{ref}}，意志 {{will}}{{/with}}{{#if specialDefenses}}
+{{#with saves}}强韧 {{fort}}，反射 {{ref}}，意志 {{will}}{{#if notes}}（{{notes}}）{{/if}}{{/with}}{{#if specialDefenses}}
 特殊防御
 {{specialDefenses}}{{/if}}
 {{/with}}
@@ -74,7 +76,7 @@ hp {{hp}} ({{hd}})
 [tr][td]{{item}}{{#if quantity}}({{quantity}}){{/if}}[/td][td]{{cost}}[/td][td]{{weight}}[/td][td]{{notes}}[/td][/tr]
 {{/each}}
 [/table]
-[/quote]{{/each}}[b]总资产 {{totalCost}}gp，总重 {{totalWeight}}lbs[/b]{{/with}}{{#if pfs}}
+[/quote]{{/each}}[b]总资产 {{totalCost}}gp，总负重 {{#with encumbrance}}{{status}} {{../totalWeight}}lbs {{light}}/{{medium}}/{{heavy}}{{/with}}[/b]{{/with}}{{#if pfs}}
 [hr][b]势力任务[/b]
 [b]所属势力：[/b]{{pfs.factionName}}（领袖：{{pfs.factionLeader}}，达成目标数：{{pfs.completedGoalsCount}}）
 {{#each pfs.goals}}

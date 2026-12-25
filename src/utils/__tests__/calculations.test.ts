@@ -7,6 +7,7 @@ import {
   calculateTotalCost,
   calculateTotalWeightNum,
   getComputedEncumbrance,
+  getEncumbranceLevel,
   getAttributeModifiers,
 } from '../calculations';
 import type { CharacterData } from '../../schema/types';
@@ -205,6 +206,21 @@ describe('getComputedEncumbrance', () => {
     expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: '8' }, [10, 10, 10, 10, 10, 10])).heavy).toBe(300);
     expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: 'abc' }, [10, 10, 10, 10, 10, 10])).heavy).toBe(100);
     expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: undefined }, [10, 10, 10, 10, 10, 10])).heavy).toBe(100);
+  });
+});
+
+describe('getEncumbranceLevel', () => {
+  const limits = { light: 58, medium: 116, heavy: 175 };
+
+  it('按轻载/中载/重载/超载边界判定（上界闭区间）', () => {
+    expect(getEncumbranceLevel(0, limits)).toBe('light');
+    expect(getEncumbranceLevel(58, limits)).toBe('light');
+    expect(getEncumbranceLevel(58.1, limits)).toBe('medium');
+    expect(getEncumbranceLevel(111.5, limits)).toBe('medium');
+    expect(getEncumbranceLevel(116, limits)).toBe('medium');
+    expect(getEncumbranceLevel(116.1, limits)).toBe('heavy');
+    expect(getEncumbranceLevel(175, limits)).toBe('heavy');
+    expect(getEncumbranceLevel(175.1, limits)).toBe('overload');
   });
 });
 

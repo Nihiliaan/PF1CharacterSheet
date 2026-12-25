@@ -253,7 +253,14 @@ export const BBCODE_DATA_TREE: BBCodeTreeItem[] = [
       { key: 'notes', descKey: 'bbcode_help.data.equipment_notes' },
       { key: 'totalCost', descKey: 'bbcode_help.data.equipment_totalCost' },
       { key: 'totalWeight', descKey: 'bbcode_help.data.equipment_totalWeight' },
-      { key: 'encumbrance', descKey: 'bbcode_help.data.equipment_encumbrance' },
+      {
+        key: 'encumbrance', descKey: 'bbcode_help.data.equipment_encumbrance', children: [
+          { key: 'status', descKey: 'bbcode_help.data.equipment_encumbrance_status' },
+          { key: 'light', descKey: 'bbcode_help.data.equipment_encumbrance_light' },
+          { key: 'medium', descKey: 'bbcode_help.data.equipment_encumbrance_medium' },
+          { key: 'heavy', descKey: 'bbcode_help.data.equipment_encumbrance_heavy' },
+        ]
+      },
     ]
   },
   { key: 'additionalData', descKey: 'bbcode_help.data.additionalData' },

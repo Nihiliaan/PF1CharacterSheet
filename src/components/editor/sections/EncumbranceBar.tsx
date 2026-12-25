@@ -1,19 +1,27 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { getComputedEncumbrance, calculateTotalWeightNum } from '../../../utils/calculations';
+import { getComputedEncumbrance, calculateTotalWeightNum, getEncumbranceLevel, type EncumbranceLevel } from '../../../utils/calculations';
 import { CharacterData } from '../../../schema/types';
 
 interface EncumbranceBarProps {
   data: CharacterData;
 }
 
+const ENCUMBRANCE_BAR_COLOR: Record<EncumbranceLevel, string> = {
+  light: 'bg-green-400',
+  medium: 'bg-yellow-400',
+  heavy: 'bg-orange-500',
+  overload: 'bg-red-500',
+};
+
 const EncumbranceBar: React.FC<EncumbranceBarProps> = ({ data }) => {
   const { t } = useTranslation();
   const enc = getComputedEncumbrance(data);
   const curWeight = calculateTotalWeightNum(data);
   const percentage = Math.min((curWeight / Math.max(enc.heavy, 1)) * 100, 100);
-  const isOver = curWeight > enc.heavy;
-  const color = isOver ? 'bg-red-500' : curWeight > enc.medium ? 'bg-orange-500' : curWeight > enc.light ? 'bg-yellow-400' : 'bg-green-400';
+  const level = getEncumbranceLevel(curWeight, enc);
+  const isOver = level === 'overload';
+  const color = ENCUMBRANCE_BAR_COLOR[level];
   const lPct = (enc.light / Math.max(enc.heavy, 1)) * 100;
   const mPct = (enc.medium / Math.max(enc.heavy, 1)) * 100;
 

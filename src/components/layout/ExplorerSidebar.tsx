@@ -426,7 +426,6 @@ export default function ExplorerSidebar() {
       tab,
       ctx: characterCtx,
       ui: { setForumSyncOpen, gmCompactMode, setGmCompactMode, setBbcodeHelpOpen, setToast, t },
-      liveDirty,
     });
   };
 
@@ -452,8 +451,6 @@ export default function ExplorerSidebar() {
       </div>
     );
   }
-
-  const liveDirty = isDirty || isTemplateDirty;
 
   // ===== 键盘导航（对齐 VS Code：↑↓ 移动选区、→← 展开/折叠、Enter 打开、Ctrl+Enter 打开到侧边、
   //       F2 重命名、Delete 删除、Ctrl+X 剪切、Ctrl+V 粘贴；无回收站，Delete 直接走确认弹窗）=====
@@ -628,7 +625,9 @@ export default function ExplorerSidebar() {
                   const active = view !== 'vault' && view !== 'svg-template' && tab.key === activeTabKey;
                   const fallbackTitle = tab.kind === 'character' ? '人物卡' : '未命名模板';
               const title = active ? activeTabTitle : ((typeof tab.title === 'string' && tab.title.trim() && tab.title.trim() !== '{}' && tab.title.trim() !== '[object Object]') ? tab.title : fallbackTitle);
-                  const dirty = active ? liveDirty : tab.dirty;
+                  const docTab = tab.kind === 'character' || tab.kind === 'template';
+                  const liveDirtyForTab = tab.kind === 'character' ? isDirty : tab.kind === 'template' ? isTemplateDirty : false;
+                  const dirty = docTab ? (active ? liveDirtyForTab : tab.dirty) : false;
                   const Icon = tab.kind === 'character' ? FileText : Braces;
                   return (
                     <div

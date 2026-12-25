@@ -183,7 +183,8 @@ function EditorPaneView({ pane, paneIndex, focused }: {
   const { gmCompactMode, setGmCompactMode, setForumSyncOpen, setBbcodeHelpOpen, setToast } = useUI();
   const { user } = useAuth();
   const [ctxMenu, setCtxMenu] = useState<TabContextMenu | null>(null);
-  const liveDirty = isDirty || isTemplateDirty;
+  const liveDirtyForKind = (kind?: string) =>
+    kind === 'character' ? isDirty : kind === 'template' ? isTemplateDirty : false;
 
   const activeTab = tabs.find(tt => tt.key === pane.activeTabKey);
 
@@ -193,12 +194,12 @@ function EditorPaneView({ pane, paneIndex, focused }: {
     if (activeTab.kind === 'chooser') return '新建标签页';
     if (activeTab.kind === 'preview') return '预览（实时渲染当前编辑中的模板）';
     const ro = focused ? isReadOnly : (getTabSnapshot(activeTab.key)?.isReadOnly ?? true);
-    const dirty = focused ? liveDirty : activeTab.dirty;
+    const dirty = focused ? liveDirtyForKind(activeTab.kind) : activeTab.dirty;
     let p = '';
     if (activeTab.docId) p = getItemPath(activeTab.docId) || '';
     if (!p) p = focused ? (data.basic?.name?.trim() || activeTab.title) : activeTab.title;
     return p + (dirty ? '*' : '') + (ro ? ` (${t('common.read_only')})` : '');
-  }, [activeTab, focused, isReadOnly, liveDirty, getItemPath, data.basic?.name, t, getTabSnapshot]);
+  }, [activeTab, focused, isReadOnly, isDirty, isTemplateDirty, getItemPath, data.basic?.name, t, getTabSnapshot]);
 
   // ===== 标签右键菜单（统一构建器：菜单只由标签本身决定，与聚焦/激活无关）=====
   const menuItemsFor = (tabKey: string) => {
@@ -208,7 +209,6 @@ function EditorPaneView({ pane, paneIndex, focused }: {
       tab,
       ctx: characterCtx,
       ui: { setForumSyncOpen, gmCompactMode, setGmCompactMode, setBbcodeHelpOpen, setToast, t },
-      liveDirty,
     });
   };
 
@@ -243,7 +243,7 @@ function EditorPaneView({ pane, paneIndex, focused }: {
               const active = focused && pane.activeTabKey === key;
               // chooser/preview 无文档状态：liveDirty 属于 live 文档，不属于这类标签，永不显示脏标记
               const docTab = tab.kind === 'character' || tab.kind === 'template';
-              const dirty = docTab ? (active ? liveDirty : tab.dirty) : false;
+              const dirty = docTab ? (active ? liveDirtyForKind(tab.kind) : tab.dirty) : false;
               const fallbackTitle = tab.kind === 'character' ? '人物卡' : tab.kind === 'preview' ? '预览' : '未命名模板';
               const title = active ? activeTabTitle : ((typeof tab.title === 'string' && tab.title.trim() && tab.title.trim() !== '{}' && tab.title.trim() !== '[object Object]') ? tab.title : fallbackTitle);
               return (

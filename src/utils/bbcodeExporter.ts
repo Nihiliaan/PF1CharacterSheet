@@ -4,7 +4,7 @@ import { get } from 'lodash-es';
 import { CharacterData, ATTRIBUTE_NAMES } from '../schema/types';
 import { getExportValue } from './formatters';
 import { getHandlerByPath } from '../schema/fieldRegistry';
-import { getAttributeModifiers, calculateTotalCost, calculateTotalWeightNum, getComputedEncumbrance } from './calculations';
+import { getAttributeModifiers, calculateTotalCost, calculateTotalWeightNum, getComputedEncumbrance, getEncumbranceLevel, type EncumbranceLevel } from './calculations';
 import {
   PFS_FACTIONS,
   calculateCompletedGoals,
@@ -259,9 +259,26 @@ export function buildViewObject(data: any, t: any, characterContext?: any): any 
 
   // 注入计算属性
   if (view.equipment) {
+    const totalWeightNum = calculateTotalWeightNum(data);
+    const enc = getComputedEncumbrance(data);
+    const encLevel = getEncumbranceLevel(totalWeightNum, enc);
+    const encStatusFallback: Record<EncumbranceLevel, string> = {
+      light: '轻载',
+      medium: '中载',
+      heavy: '重载',
+      overload: '超载',
+    };
+    const encStatus = t(`editor.items.${encLevel}`, encStatusFallback[encLevel]);
+    const encView: any = { ...enc, status: encStatus };
+    Object.defineProperty(encView, 'toString', {
+      value: () => encStatus,
+      enumerable: false,
+      configurable: true,
+    });
+
     view.equipment.totalCost = calculateTotalCost(data);
-    view.equipment.totalWeight = calculateTotalWeightNum(data).toFixed(1);
-    view.equipment.encumbrance = getComputedEncumbrance(data);
+    view.equipment.totalWeight = totalWeightNum.toFixed(1);
+    view.equipment.encumbrance = encView;
 
     // 多件物品导出时显示总价和总重
     const settings = getStoredSettings();

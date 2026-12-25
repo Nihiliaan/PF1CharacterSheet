@@ -57,8 +57,8 @@ export interface UseCharacterPersistenceOptions {
   activeTabKind?: 'character' | 'template' | 'chooser' | 'preview' | null;
   /** 文档被渲染进 live 状态（即"打开了一个文档"）：创建或激活对应选项卡 */
   onOpenDocument?: (docId: string, kind: 'character' | 'template', title?: string) => void;
-  /** 文档保存后 id 变化（另存为 / 首次保存）：就地更新活动选项卡的 docId */
-  onSaveDocument?: (docId: string, kind: 'character' | 'template') => void;
+  /** 文档保存后 id 变化（另存为 / 首次保存）：就地更新活动选项卡的 docId 并清零脏标记 */
+  onSaveDocument?: (docId: string, kind: 'character' | 'template', savedPayload?: { data?: CharacterData; content?: string }) => void;
   /** 启动时无 ?id= 参数：呈现新建标签页（由 CharacterContext 打开 chooser） */
   onBootWithoutId?: () => void;
 }
@@ -127,8 +127,14 @@ export const useCharacterPersistence = ({
     isTemplate: boolean = false,
     folderId?: string | null
   ) => {
-    // 保存导致活动文档的 id 变化（另存为 / 未保存新卡首次保存）：就地更新活动选项卡
-    onSaveDocument?.(newId, isTemplate ? 'template' : 'character');
+    // 保存导致活动文档的 id 变化（另存为 / 未保存新卡首次保存）：就地更新活动选项卡并清零脏标记
+    onSaveDocument?.(
+      newId,
+      isTemplate ? 'template' : 'character',
+      isTemplate
+        ? ('content' in saveData ? { content: saveData.content } : undefined)
+        : { data: saveData as CharacterData }
+    );
     if (isTemplate) {
       setCurrentTemplateId(newId);
       if ('content' in saveData) {
@@ -154,6 +160,7 @@ export const useCharacterPersistence = ({
       id: newId,
       folderId: folderId !== undefined ? folderId : (prevDoc?.folderId ?? null),
       ...(isTemplate ? { isTemplate: true } : {}),
+      ...(isTemplate && 'name' in saveData && saveData.name ? { name: saveData.name } : {}),
       ...(!isTemplate && (saveData as any)?.ownerId ? { ownerId: (saveData as any).ownerId } : {})
     };
 

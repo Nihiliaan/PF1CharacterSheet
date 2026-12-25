@@ -955,6 +955,10 @@
       "equipment_totalCost": "总资产 (gp)",
       "equipment_totalWeight": "负重总重 (lbs)",
       "equipment_encumbrance": "负重状态",
+      "equipment_encumbrance_status": "当前负重等级（轻载/中载/重载/超载）",
+      "equipment_encumbrance_light": "轻载上限 (lbs)",
+      "equipment_encumbrance_medium": "中载上限 (lbs)",
+      "equipment_encumbrance_heavy": "重载上限 (lbs)",
       "additionalData": "附加数据数组"
     }
   }
