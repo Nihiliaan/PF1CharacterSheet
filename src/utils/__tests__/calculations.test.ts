@@ -171,6 +171,41 @@ describe('getComputedEncumbrance', () => {
     expect(getComputedEncumbrance(makeData({})).heavy).toBe(100);
     expect(getComputedEncumbrance({} as CharacterData).heavy).toBe(100);
   });
+
+  it('encumbranceStrBonus 正加值先加到力量上再查表', () => {
+    const r1 = getComputedEncumbrance(makeData({ encumbranceStrBonus: 8 }, [10, 10, 10, 10, 10, 10]));
+    expect(r1).toEqual({ light: 100, medium: 200, heavy: 300 }); // STR 10+8=18
+
+    const r2 = getComputedEncumbrance(makeData({ encumbranceStrBonus: 8 }, [14, 10, 10, 10, 10, 10]));
+    expect(r2.heavy).toBe(520); // STR 14+8=22
+  });
+
+  it('先加力量加值再乘算负重倍率', () => {
+    const r1 = getComputedEncumbrance(
+      makeData({ encumbranceStrBonus: 8, encumbranceMultiplier: 2 }, [10, 10, 10, 10, 10, 10])
+    );
+    expect(r1).toEqual({ light: 200, medium: 400, heavy: 600 }); // STR 18 -> 100/200/300 -> *2
+
+    const r2 = getComputedEncumbrance(
+      makeData({ encumbranceStrBonus: 8, encumbranceMultiplier: 3 }, [14, 10, 10, 10, 10, 10])
+    );
+    expect(r2).toEqual({ light: 519, medium: 1038, heavy: 1560 }); // STR 22 -> 173/346/520 -> *3
+  });
+
+  it('encumbranceStrBonus 负加值与下界归零保护', () => {
+    expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: -2 }, [12, 10, 10, 10, 10, 10])).heavy).toBe(100);
+    expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: -10 }, [5, 10, 10, 10, 10, 10]))).toEqual({
+      light: 0,
+      medium: 0,
+      heavy: 0,
+    });
+  });
+
+  it('encumbranceStrBonus 支持字符串数字，非法或缺失按 0 处理', () => {
+    expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: '8' }, [10, 10, 10, 10, 10, 10])).heavy).toBe(300);
+    expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: 'abc' }, [10, 10, 10, 10, 10, 10])).heavy).toBe(100);
+    expect(getComputedEncumbrance(makeData({ encumbranceStrBonus: undefined }, [10, 10, 10, 10, 10, 10])).heavy).toBe(100);
+  });
 });
 
 describe('getAttributeModifiers', () => {

@@ -86,7 +86,13 @@ export interface EncumbranceThresholds {
 }
 
 export const getComputedEncumbrance = (data: CharacterData): EncumbranceThresholds => {
-  const strValue = data.attributes?.final?.[0] ?? 10;
+  const rawStr = data.attributes?.final?.[0];
+  const parsedStr = parseInt(String(rawStr ?? ''), 10);
+  const baseStr = isNaN(parsedStr) ? 10 : parsedStr;
+  const rawStrBonus = data.equipment?.encumbranceStrBonus;
+  const parsedStrBonus = parseInt(String(rawStrBonus ?? ''), 10);
+  const strBonus = isNaN(parsedStrBonus) ? 0 : parsedStrBonus;
+  const strValue = Math.max(0, baseStr + strBonus);
   const mult = parseFloat(data.equipment?.encumbranceMultiplier as any) > 0 ? parseFloat(data.equipment?.encumbranceMultiplier as any) : 1;
 
   let heavy = 0;

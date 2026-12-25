@@ -184,6 +184,7 @@
       }
     ],
     "encumbranceMultiplier": 1,
+    "encumbranceStrBonus": 0,
     "currency": {
       "pp": 0,
       "gp": 0,

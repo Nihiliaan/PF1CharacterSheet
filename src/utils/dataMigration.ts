@@ -109,11 +109,13 @@ export const dataMigration = {
           };
         }),
         encumbranceMultiplier: migrated.encumbranceMultiplier ?? 1,
+        encumbranceStrBonus: migrated.encumbranceStrBonus ?? 0,
         currency: migrated.currency || DEFAULT_DATA.equipment.currency,
         notes: migrated.equipmentNotes || ''
       };
       delete migrated.equipmentBags;
       delete migrated.encumbranceMultiplier;
+      delete migrated.encumbranceStrBonus;
       delete migrated.equipmentNotes;
       delete migrated.currency;
     }

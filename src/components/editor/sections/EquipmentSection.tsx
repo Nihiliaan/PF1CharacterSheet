@@ -357,6 +357,15 @@ const EquipmentSection: React.FC = () => {
             onChange={v => update('equipment.encumbranceMultiplier', v)}
             placeholder="1.0"
           />
+          <InlineInput
+            className="w-36 shrink-0"
+            label={t('editor.items.encumbrance_str_bonus')}
+            path="equipment.encumbranceStrBonus"
+            value={data.equipment.encumbranceStrBonus ?? 0}
+            originalValue={lastSavedData.equipment?.encumbranceStrBonus ?? 0}
+            onChange={v => update('equipment.encumbranceStrBonus', v)}
+            placeholder="0"
+          />
 
           <EncumbranceBar data={data} />
         </div>

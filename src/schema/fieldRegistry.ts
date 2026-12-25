@@ -200,6 +200,7 @@ export const CharacterPrototype: any = {
       notes: TextHandler
     },
     encumbranceMultiplier: FloatHandler,
+    encumbranceStrBonus: IntegerHandler,
     currency: {
       handler: CurrencyHandler,
       pp: NonNegativeIntHandler,

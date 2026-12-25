@@ -240,6 +240,7 @@ export const BBCODE_DATA_TREE: BBCodeTreeItem[] = [
         ]
       },
       { key: 'encumbranceMultiplier', descKey: 'bbcode_help.data.equipment_encumbranceMultiplier' },
+      { key: 'encumbranceStrBonus', descKey: 'bbcode_help.data.equipment_encumbranceStrBonus' },
       {
         key: 'currency', descKey: 'bbcode_help.data.equipment_currency', children: [
           { key: 'pp', descKey: 'bbcode_help.data.equipment_currency_pp' },

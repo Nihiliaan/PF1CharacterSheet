@@ -124,6 +124,7 @@ describe('migrate v0→v1 - 装备 SoA 扁平化', () => {
     ]);
     expect(r.equipment.currency).toEqual({ pp: '1', gp: '2', sp: '3', cp: '4' });
     expect(r.equipment.encumbranceMultiplier).toBe(2);
+    expect(r.equipment.encumbranceStrBonus).toBe(0);
     expect(r.equipment.notes).toBe('负重备注');
     expect(r.equipmentBags).toBeUndefined();
     expect(r.currency).toBeUndefined();
@@ -135,6 +136,14 @@ describe('migrate v0→v1 - 装备 SoA 扁平化', () => {
     expect(r.equipment.container).toEqual([]);
     // 顶层 currency 保留（未触发迁移分支）
     expect(r.currency).toEqual({ gp: '1' });
+  });
+
+  it('mergeWithDefault 自动为旧数据补齐 equipment.encumbranceStrBonus = 0', () => {
+    const r = dataMigration.mergeWithDefault({
+      equipment: { container: [], encumbranceMultiplier: 1.5, currency: { pp: 0, gp: 0, sp: 0, cp: 0, coinWeight: 0 }, notes: '' },
+    });
+    expect(r.equipment.encumbranceStrBonus).toBe(0);
+    expect(r.equipment.encumbranceMultiplier).toBe(1.5);
   });
 });
 

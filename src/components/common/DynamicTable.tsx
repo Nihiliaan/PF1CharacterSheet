@@ -43,7 +43,7 @@ function InsertIndicatorRow({ colSpan }: { colSpan: number }) {
 
 const DynamicTableRow = memo(({
   index: i, columns, data, originalData, path, readOnly, readonlyColumns, rowDraggable, rowActionMode, sortableEnabled, rowSortableId, rowDndData, disableDisplacement, updateData, removeRow, fixedRows, isDescriptionCol, enableSQShow, hasColumnActions, onInsertAbove, noFirstRowInsert,
-  excelEnabled, excelView, editingCell, onCellMouseDown, onFillStart, fillTip
+  excelEnabled, excelView, editingCell, onCellMouseDown, onCellEditEnd, onFillStart, fillTip
 }: any) => {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: rowSortableId ?? `row-${i}`, data: { index: i, ...(rowDndData || {}) }, disabled: !sortableEnabled });
   const getCellPath = (basePath: string, index: number, key: string) => {
@@ -139,6 +139,7 @@ const DynamicTableRow = memo(({
                   editSeed={isEditingThisCell ? editingCell.seed : null}
                   editClickCoords={isEditingThisCell ? editingCell.clickCoords ?? null : null}
                   editCancelRequest={excelView?.cancelToken ?? 0}
+                  onEditEnd={isEditingThisCell ? () => onCellEditEnd?.(i, ci, editingCell.token) : undefined}
                   className={`${(readOnly || readonlyColumns?.includes(c.key)) ? "font-medium bg-stone-100/50 text-stone-700" : "hover:bg-stone-100"} ${c.className || ''}`}
                 />
                 {isFillHandleCell && (
@@ -452,11 +453,28 @@ export default function DynamicTable(props: DynamicTableProps & { minWidth?: str
     setEditing({ row, col, key: colKey, token: editTokenRef.current, seed, snapshot: data?.[colKey]?.[row], clickCoords: clickCoords ?? null });
   }, [columns, data]);
 
+  const handleCellEditEnd = useCallback((row: number, col: number, token: number) => {
+    setEditing(ed => (ed && ed.row === row && ed.col === col && ed.token === token) ? null : ed);
+  }, []);
+
   const handleCellMouseDown = useCallback((row: number, col: number, e: React.MouseEvent) => {
     if (!excelEnabled) return;
     if (e.button !== 0 && e.button !== 2) return;
-    // 编辑格内的左键交给原生行为（光标定位/文本选择）
-    if (e.button === 0 && editing && editing.row === row && editing.col === col) return;
+    // 编辑格内的左键：命中编辑器内部交由原生行为（光标定位/文本选择/链接点击）；
+    // 命中同格留白/内边距时阻止默认聚焦跳到外层 tabIndex=0 容器导致编辑器失焦退出；
+    // 若编辑器实际已卸载（异常状态不同步），不短路并继续下方重新进入编辑态
+    if (e.button === 0 && editing && editing.row === row && editing.col === col) {
+      const editorEl = e.currentTarget.querySelector<HTMLElement>('input, textarea, select, [contenteditable="true"]');
+      if (editorEl) {
+        const target = e.target as HTMLElement | null;
+        const isInsideEditor = Boolean(target?.closest('input, textarea, select, [contenteditable="true"], .cm-editor, a, button'));
+        if (!isInsideEditor) {
+          e.preventDefault();
+          if (!editorEl.contains(document.activeElement)) editorEl.focus();
+        }
+        return;
+      }
+    }
     e.preventDefault();
     if (e.button === 0 && !e.shiftKey) {
       // 左键=直接编辑（保留单击编辑习惯），同时把活动格收敛到本格（剪贴板/删除锚点随行）
@@ -881,6 +899,7 @@ export default function DynamicTable(props: DynamicTableProps & { minWidth?: str
               excelView={excelView}
               editingCell={editing}
               onCellMouseDown={handleCellMouseDown}
+              onCellEditEnd={handleCellEditEnd}
               onFillStart={handleFillStart}
               fillTip={t('editor.items.fill_down')}
             />

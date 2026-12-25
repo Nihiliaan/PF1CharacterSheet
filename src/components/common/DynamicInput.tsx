@@ -48,6 +48,8 @@ export interface DynamicInputProps {
   editClickCoords?: { x: number; y: number } | null;
   /** 编辑取消令牌：值递增时强制退出编辑态（宿主驱动的确定性退出，不依赖 blur 时序） */
   editCancelRequest?: number;
+  /** 编辑器因失焦自行退出编辑态时通知宿主（保持宿主 editing 状态同步） */
+  onEditEnd?: () => void;
 }
 
 const MarkdownLinkRenderer = ({ text }: { text: string }) => {
@@ -85,7 +87,7 @@ export const DynamicInput = React.memo(({
   value, originalValue, onChange, path, className = '', wrapperClassName = '',
   readOnly = false, columnKey, type = 'text', optionIndices, displayFormatter,
   placeholder = '', singleLine = false, transactionFilter, hideIndicator = false,
-  align, height, minHeight, row, interactive = true, editRequest = 0, editSeed = null, editClickCoords = null, editCancelRequest = 0
+  align, height, minHeight, row, interactive = true, editRequest = 0, editSeed = null, editClickCoords = null, editCancelRequest = 0, onEditEnd
 }: DynamicInputProps) => {
   const { t } = useTranslation();
   const characterContext = useCharacter();
@@ -195,12 +197,20 @@ export const DynamicInput = React.memo(({
     }
   }, [editCancelRequest, editRequest]);
 
+  const isFocusedRef = useRef(isFocused);
+  isFocusedRef.current = isFocused;
+  const onEditEndRef = useRef(onEditEnd);
+  onEditEndRef.current = onEditEnd;
+
   const handleAutoBlur = useCallback((e: React.FocusEvent) => {
     if (type === 'link' || handler?.ui === 'link') return;
     if (!document.hasFocus()) return;
     const currentTarget = e.currentTarget;
     setTimeout(() => {
-      if (!currentTarget.contains(document.activeElement)) setIsFocused(false);
+      if (!currentTarget.contains(document.activeElement) && isFocusedRef.current) {
+        setIsFocused(false);
+        onEditEndRef.current?.();
+      }
     }, 50);
   }, [type, handler]);
 
@@ -262,7 +272,10 @@ export const DynamicInput = React.memo(({
               type="text"
               value={tempValue ?? ''}
               onChange={(e) => handleChange(e.target.value)}
-              onBlur={() => setIsFocused(false)}
+              onBlur={() => {
+                setIsFocused(false);
+                onEditEndRef.current?.();
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.currentTarget.blur();
@@ -423,7 +436,10 @@ export const DynamicInput = React.memo(({
               type="date"
               value={tempValue || ''}
               onChange={(e) => handleChange(e.target.value)}
-              onBlur={() => setIsFocused(false)}
+              onBlur={() => {
+                setIsFocused(false);
+                onEditEndRef.current?.();
+              }}
               autoFocus={true}
               className="w-full bg-transparent outline-none border-none p-0 m-0 text-xs text-stone-800 font-sans"
             />

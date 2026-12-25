@@ -326,6 +326,7 @@ export interface CharacterData {
   equipment: {
     container: ContainerData[];
     encumbranceMultiplier: number;
+    encumbranceStrBonus: number;
     currency: {
       pp: number;
       gp: number;

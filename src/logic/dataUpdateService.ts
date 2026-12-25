@@ -81,7 +81,7 @@ export const dataUpdateService = {
    */
   addBag(data: CharacterData): CharacterData {
     return produce(data, draft => {
-      if (!draft.equipment) draft.equipment = { container: [], encumbranceMultiplier: 1, currency: { pp: 0, gp: 0, sp: 0, cp: 0, coinWeight: 0 }, notes: '' };
+      if (!draft.equipment) draft.equipment = { container: [], encumbranceMultiplier: 1, encumbranceStrBonus: 0, currency: { pp: 0, gp: 0, sp: 0, cp: 0, coinWeight: 0 }, notes: '' };
       draft.equipment.container.push({
         id: 'bag-' + Math.random().toString(36).substr(2, 9),
         name: '新容器',
